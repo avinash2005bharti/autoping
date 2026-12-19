@@ -1,0 +1,17 @@
+{
+  "name": "autoping",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-tenant website uptime and scheduled health monitoring SaaS platform",
+  "scripts": {
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "start:backend": "npm --prefix backend start",
+    "worker": "npm --prefix backend run worker",
+    "build:frontend": "npm --prefix frontend run build",
+    "test:backend": "npm --prefix backend test"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
