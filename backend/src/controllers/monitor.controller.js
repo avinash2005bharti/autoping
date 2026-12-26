@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 import { Monitor } from '../models/Monitor.js';
 import { PingLog } from '../models/PingLog.js';
 import { env } from '../config/env.js';
@@ -6,6 +7,7 @@ import { AppError } from '../utils/errors.js';
 import { sendSuccess, asyncHandler } from '../utils/response.js';
 import { computeInitialSchedule } from '../services/scheduler.service.js';
 import { validateAndResolveTarget } from '../services/ssrf.service.js';
+import { executePing } from '../services/ping.service.js';
 import {
   calculatePingStats,
   getMonitorResponseTimeSeries,
@@ -42,7 +44,6 @@ export const listMonitors = asyncHandler(async (req, res) => {
     const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     query.$or = [
       { name: { $regex: escaped, $options: 'i' } },
-      { baseUrl: { $regex: escaped, $options: 'i' } },
       { targetUrl: { $regex: escaped, $options: 'i' } },
     ];
   }
@@ -63,7 +64,6 @@ export const listMonitors = asyncHandler(async (req, res) => {
 export const createMonitor = asyncHandler(async (req, res) => {
   const data = req.validatedBody;
 
-  await assertTargetSafe(data.baseUrl);
   await assertTargetSafe(data.targetUrl);
 
   const now = new Date();
@@ -72,7 +72,6 @@ export const createMonitor = asyncHandler(async (req, res) => {
   const monitor = await Monitor.create({
     userId: req.user._id,
     name: data.name,
-    baseUrl: data.baseUrl,
     targetUrl: data.targetUrl,
     method: data.method,
     intervalMinutes: data.intervalMinutes,
@@ -111,9 +110,6 @@ export const updateMonitor = asyncHandler(async (req, res) => {
 
   const data = req.validatedBody;
 
-  if (data.baseUrl !== undefined) {
-    await assertTargetSafe(data.baseUrl);
-  }
   if (data.targetUrl !== undefined) {
     await assertTargetSafe(data.targetUrl);
   }
@@ -145,7 +141,6 @@ export const updateMonitor = asyncHandler(async (req, res) => {
     {
       $set: {
         name: data.name ?? existing.name,
-        baseUrl: data.baseUrl ?? existing.baseUrl,
         targetUrl: data.targetUrl ?? existing.targetUrl,
         method: data.method ?? existing.method,
         intervalMinutes: mergedInterval,
@@ -165,6 +160,96 @@ export const updateMonitor = asyncHandler(async (req, res) => {
   );
 
   return sendSuccess(res, 200, 'Monitor updated successfully', { monitor: updated });
+});
+
+export const pingMonitor = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  assertValidObjectId(id, 'monitor');
+
+  const userId = req.user._id;
+  const pingId = `manual-${randomUUID()}`;
+  const now = new Date();
+  const monitor = await Monitor.findOneAndUpdate(
+    {
+      _id: id,
+      userId,
+      $or: [{ lockOwner: null }, { lockExpiresAt: { $lte: now } }],
+    },
+    {
+      $set: {
+        lockOwner: pingId,
+        lockExpiresAt: new Date(now.getTime() + env.pingTimeoutMs + 30000),
+      },
+    },
+    { new: true }
+  );
+
+  if (!monitor) {
+    const ownedMonitor = await Monitor.exists({ _id: id, userId });
+    if (!ownedMonitor) {
+      throw new AppError(404, 'Monitor not found');
+    }
+    throw new AppError(409, 'A ping is already in progress for this monitor');
+  }
+
+  try {
+    const result = await executePing(monitor.targetUrl, {
+      method: monitor.method,
+      timeoutMs: env.pingTimeoutMs,
+      maxResponseBytes: env.pingMaxResponseBytes,
+    });
+
+    await PingLog.create({
+      monitorId: monitor._id,
+      userId,
+      status: result.status,
+      statusCode: result.statusCode,
+      responseTime: result.responseTime,
+      checkedAt: result.checkedAt,
+      errorMessage: result.errorMessage,
+    });
+
+    const update = {
+      $set: {
+        lastPingAt: result.checkedAt,
+        lastResponseTime: result.responseTime,
+        lastStatusCode: result.statusCode,
+        lastErrorMessage: result.errorMessage,
+        status: result.status === 'success' ? 'up' : 'down',
+        lockOwner: null,
+        lockExpiresAt: null,
+      },
+    };
+    if (result.status === 'success') {
+      update.$set.lastSuccessAt = result.checkedAt;
+      update.$set.consecutiveFailures = 0;
+    } else {
+      update.$inc = { consecutiveFailures: 1 };
+    }
+
+    await Monitor.updateOne(
+      {
+        _id: monitor._id,
+        userId,
+        lockOwner: pingId,
+        version: monitor.version,
+        targetUrl: monitor.targetUrl,
+      },
+      update
+    );
+
+    return sendSuccess(
+      res,
+      200,
+      result.status === 'success' ? 'Ping succeeded' : 'Ping failed',
+      { result }
+    );
+  } finally {
+    await Monitor.updateOne(
+      { _id: monitor._id, userId, lockOwner: pingId },
+      { $set: { lockOwner: null, lockExpiresAt: null } }
+    );
+  }
 });
 
 export const toggleMonitor = asyncHandler(async (req, res) => {

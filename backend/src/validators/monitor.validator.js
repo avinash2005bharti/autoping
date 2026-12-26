@@ -44,7 +44,6 @@ const scheduleSchema = z.object({
 
 export const createMonitorSchema = z.object({
   name: z.string().trim().min(1, 'Website name is required').max(100, 'Website name cannot exceed 100 characters'),
-  baseUrl: urlSchema,
   targetUrl: urlSchema,
   method: z.enum(['GET', 'HEAD']).default('GET'),
   intervalMinutes: z
@@ -60,7 +59,6 @@ export const createMonitorSchema = z.object({
 export const updateMonitorSchema = z
   .object({
     name: z.string().trim().min(1, 'Website name is required').max(100).optional(),
-    baseUrl: urlSchema.optional(),
     targetUrl: urlSchema.optional(),
     method: z.enum(['GET', 'HEAD']).optional(),
     intervalMinutes: z

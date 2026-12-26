@@ -21,7 +21,6 @@ export function MonitorForm({
 }) {
   const defaults = {
     name: '',
-    baseUrl: '',
     targetUrl: '',
     method: 'GET',
     intervalMinutes: 5,
@@ -36,7 +35,6 @@ export function MonitorForm({
   };
 
   const [name, setName] = useState(defaults.name);
-  const [baseUrl, setBaseUrl] = useState(defaults.baseUrl);
   const [targetUrl, setTargetUrl] = useState(defaults.targetUrl);
   const [method, setMethod] = useState(defaults.method);
   const [intervalMinutes, setIntervalMinutes] = useState(defaults.intervalMinutes);
@@ -59,22 +57,10 @@ export function MonitorForm({
     setActiveDays(days);
   };
 
-  const handleBaseUrlBlur = () => {
-    if (baseUrl.trim() && !targetUrl.trim() && isValidHttpUrl(baseUrl.trim())) {
-      const cleaned = baseUrl.trim().replace(/\/+$/, '');
-      setTargetUrl(`${cleaned}/api/health`);
-    }
-  };
-
   const validate = () => {
     const nextErrors = {};
     if (!name.trim()) {
       nextErrors.name = 'Website name is required';
-    }
-    if (!baseUrl.trim()) {
-      nextErrors.baseUrl = 'Website base URL is required';
-    } else if (!isValidHttpUrl(baseUrl)) {
-      nextErrors.baseUrl = 'Enter a valid http:// or https:// URL';
     }
     if (!targetUrl.trim()) {
       nextErrors.targetUrl = 'Health-check endpoint URL is required';
@@ -107,7 +93,6 @@ export function MonitorForm({
 
     onSubmit({
       name: name.trim(),
-      baseUrl: baseUrl.trim(),
       targetUrl: targetUrl.trim(),
       method,
       intervalMinutes: Number(intervalMinutes),
@@ -171,36 +156,21 @@ export function MonitorForm({
             </div>
           </div>
 
-          <div className="form-grid-2">
-            <div className="form-group">
-              <label htmlFor="monitor-base-url" className="form-label">Website Base URL</label>
-              <input
-                id="monitor-base-url"
-                type="url"
-                className={`input ${errors.baseUrl ? 'has-error' : ''}`}
-                placeholder="https://example.com"
-                value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
-                onBlur={handleBaseUrlBlur}
-              />
-              {errors.baseUrl && <span className="form-error">{errors.baseUrl}</span>}
-            </div>
-            <div className="form-group">
-              <label htmlFor="monitor-target-url" className="form-label">Health-Check Endpoint</label>
-              <input
-                id="monitor-target-url"
-                type="url"
-                className={`input ${errors.targetUrl ? 'has-error' : ''}`}
-                placeholder="https://example.com/api/health"
-                value={targetUrl}
-                onChange={(e) => setTargetUrl(e.target.value)}
-              />
-              {errors.targetUrl ? (
-                <span className="form-error">{errors.targetUrl}</span>
-              ) : (
-                <span className="form-hint">Must return HTTP 2xx to be marked successful.</span>
-              )}
-            </div>
+          <div className="form-group">
+            <label htmlFor="monitor-target-url" className="form-label">Health-Check Endpoint URL</label>
+            <input
+              id="monitor-target-url"
+              type="url"
+              className={`input ${errors.targetUrl ? 'has-error' : ''}`}
+              placeholder="https://example.com/health"
+              value={targetUrl}
+              onChange={(e) => setTargetUrl(e.target.value)}
+            />
+            {errors.targetUrl ? (
+              <span className="form-error">{errors.targetUrl}</span>
+            ) : (
+              <span className="form-hint">Enter the full health route URL. It must return HTTP 2xx to be marked successful.</span>
+            )}
           </div>
 
           <div className="alert alert-info">

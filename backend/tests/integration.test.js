@@ -122,7 +122,7 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
       assert.equal(regRes.body.data.user.plan, 'free');
     });
 
-    it('exposes /health and /api/health with real MongoDB connection status', async () => {
+    it('exposes a single /health route with real MongoDB connection status', async () => {
       const rootHealth = await request(app).get('/health');
       assert.equal(rootHealth.status, 200);
       assert.equal(rootHealth.body.success, true);
@@ -130,8 +130,7 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
       assert.equal(rootHealth.body.data.database, 'connected');
 
       const apiHealth = await request(app).get('/api/health');
-      assert.equal(apiHealth.status, 200);
-      assert.equal(apiHealth.body.data.database, 'connected');
+      assert.equal(apiHealth.status, 404);
     });
 
     it('rejects unauthenticated access to private endpoints', async () => {
@@ -155,7 +154,6 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
         .set('Authorization', `Bearer ${aliceToken}`)
         .send({
           name: 'Evil Localhost',
-          baseUrl: 'http://localhost',
           targetUrl: 'http://127.0.0.1/admin',
           method: 'GET',
           intervalMinutes: 5,
@@ -175,7 +173,6 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
         .set('Authorization', `Bearer ${aliceToken}`)
         .send({
           name: 'Alice Production API',
-          baseUrl: 'https://93.184.216.34',
           targetUrl: 'https://93.184.216.34/api/health',
           method: 'GET',
           intervalMinutes: 5,
@@ -188,6 +185,8 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
           enabled: true,
         });
       assert.equal(createRes.status, 201);
+      assert.equal(createRes.body.data.monitor.targetUrl, 'https://93.184.216.34/api/health');
+      assert.equal(Object.hasOwn(createRes.body.data.monitor, 'baseUrl'), false);
       const monitorId = createRes.body.data.monitor._id;
 
       // Bob cannot see, edit, toggle, read logs, or delete Alice's monitor
@@ -197,6 +196,7 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
       assert.equal((await request(app).put(`/api/monitors/${monitorId}`).set('Authorization', `Bearer ${bobToken}`).send({ name: 'Hacked' })).status, 404);
       assert.equal((await request(app).patch(`/api/monitors/${monitorId}/toggle`).set('Authorization', `Bearer ${bobToken}`).send({ enabled: false })).status, 404);
       assert.equal((await request(app).get(`/api/monitors/${monitorId}/logs`).set('Authorization', `Bearer ${bobToken}`)).status, 404);
+      assert.equal((await request(app).post(`/api/monitors/${monitorId}/ping`).set('Authorization', `Bearer ${bobToken}`)).status, 404);
       assert.equal((await request(app).delete(`/api/monitors/${monitorId}`).set('Authorization', `Bearer ${bobToken}`)).status, 404);
 
       // Alice sees null uptime ("No data") before any pings execute
@@ -210,6 +210,36 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
       assert.equal((await request(app).patch(`/api/monitors/${monitorId}/toggle`).set('Authorization', `Bearer ${aliceToken}`).send({ enabled: false })).status, 200);
       assert.equal((await request(app).delete(`/api/monitors/${monitorId}`).set('Authorization', `Bearer ${aliceToken}`)).status, 200);
     });
+
+    it('sends an on-demand ping to the health endpoint and records its result', async () => {
+      const auth = await registerAndSignIn('manual-ping@example.com', 'Manual Ping User');
+      const token = auth.body.data.accessToken;
+      const userId = auth.body.data.user.id;
+      const monitor = await Monitor.create({
+        userId,
+        name: 'Manual Ping Monitor',
+        targetUrl: 'http://127.0.0.1/health',
+        method: 'GET',
+        intervalMinutes: 5,
+        schedule: { startTime: '10:00', endTime: '17:00', timezone: 'Asia/Kolkata', activeDays: [1, 2, 3, 4, 5, 6] },
+        enabled: true,
+      });
+
+      const pingRes = await request(app)
+        .post(`/api/monitors/${monitor._id}/ping`)
+        .set('Authorization', `Bearer ${token}`);
+
+      assert.equal(pingRes.status, 200);
+      assert.equal(pingRes.body.data.result.status, 'failure');
+      assert.match(pingRes.body.data.result.errorMessage, /blocked|private|loopback/i);
+      const pingLog = await PingLog.findOne({ monitorId: monitor._id });
+      assert.equal(pingLog.status, 'failure');
+      const updatedMonitor = await Monitor.findById(monitor._id);
+      assert.equal(updatedMonitor.status, 'down');
+      assert.equal(updatedMonitor.lastPingAt.toISOString(), pingRes.body.data.result.checkedAt);
+      assert.equal(updatedMonitor.lockOwner, null);
+      assert.equal(updatedMonitor.nextPingAt, null);
+    });
   });
 
   describe('Worker Atomic Locking, Recovery & Missed-Job Handling', () => {
@@ -221,7 +251,6 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
       await Monitor.create({
         userId,
         name: 'Atomic Job',
-        baseUrl: 'https://93.184.216.34',
         targetUrl: 'https://93.184.216.34/api/health',
         method: 'GET',
         intervalMinutes: 5,
@@ -247,7 +276,6 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
       await Monitor.create({
         userId,
         name: 'Abandoned Job',
-        baseUrl: 'https://93.184.216.34',
         targetUrl: 'https://93.184.216.34/api/health',
         method: 'GET',
         intervalMinutes: 5,
@@ -278,7 +306,6 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
       await Monitor.create({
         userId,
         name: 'Overdue Job',
-        baseUrl: 'https://93.184.216.34',
         targetUrl: 'https://93.184.216.34/api/health',
         method: 'GET',
         intervalMinutes: 5,
@@ -312,7 +339,6 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
       const mon = await Monitor.create({
         userId,
         name: 'In-Flight Monitor',
-        baseUrl: 'https://93.184.216.34',
         targetUrl: 'https://93.184.216.34/api/health',
         method: 'GET',
         intervalMinutes: 5,
@@ -350,7 +376,6 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
       const mon = await Monitor.create({
         userId,
         name: 'Stats Monitor',
-        baseUrl: 'https://93.184.216.34',
         targetUrl: 'https://93.184.216.34/api/health',
         method: 'GET',
         intervalMinutes: 5,

@@ -51,12 +51,6 @@ const monitorSchema = new mongoose.Schema(
       minlength: [1, 'Name is required'],
       maxlength: [100, 'Name cannot exceed 100 characters'],
     },
-    baseUrl: {
-      type: String,
-      required: [true, 'Website base URL is required'],
-      trim: true,
-      maxlength: [2048, 'URL cannot exceed 2048 characters'],
-    },
     targetUrl: {
       type: String,
       required: [true, 'Health-check endpoint URL is required'],

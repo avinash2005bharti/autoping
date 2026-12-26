@@ -67,7 +67,6 @@ export function createApp() {
   };
 
   app.get('/health', healthHandler);
-  app.get('/api/health', healthHandler);
 
   app.use('/api', apiRateLimiter);
   app.use('/api/auth', authRoutes);

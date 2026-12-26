@@ -6,6 +6,7 @@ import {
   getMonitorLogs,
   getMonitorStats,
   listMonitors,
+  pingMonitor,
   toggleMonitor,
   updateMonitor,
 } from '../controllers/monitor.controller.js';
@@ -27,6 +28,7 @@ router.get('/', listMonitors);
 router.post('/', validateBody(createMonitorSchema), createMonitor);
 router.get('/:id', getMonitor);
 router.put('/:id', validateBody(updateMonitorSchema), updateMonitor);
+router.post('/:id/ping', pingMonitor);
 router.delete('/:id', deleteMonitor);
 router.patch('/:id/toggle', validateBody(toggleMonitorSchema), toggleMonitor);
 router.get('/:id/logs', validateQuery(logsQuerySchema), getMonitorLogs);

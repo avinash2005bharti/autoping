@@ -183,7 +183,7 @@ export function MonitorsPage() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Website &amp; Endpoint</th>
+                  <th>Health-Check Endpoint</th>
                   <th>Status</th>
                   <th>Interval &amp; Schedule</th>
                   <th>Last Ping / Success</th>
@@ -200,9 +200,6 @@ export function MonitorsPage() {
                         <Link to={`/monitors/${m._id}`} className="monitor-name-link">
                           {m.name}
                         </Link>
-                        <span className="url-truncate" title={m.baseUrl}>
-                          {m.baseUrl}
-                        </span>
                         <span className="url-truncate" title={m.targetUrl} style={{ color: 'var(--primary)' }}>
                           {m.method} {m.targetUrl}
                         </span>

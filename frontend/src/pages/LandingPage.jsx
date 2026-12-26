@@ -107,7 +107,7 @@ export function LandingPage() {
                 </div>
                 <h3>1. Register Your Endpoint</h3>
                 <p>
-                  Add your website URL and health-check endpoint (such as <code>/api/health</code>) with
+                  Add your health-check endpoint URL (such as <code>https://example.com/health</code>) with
                   GET or HEAD requests.
                 </p>
               </div>

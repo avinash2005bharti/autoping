@@ -10,6 +10,7 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Send,
   Timer,
   Trash2,
 } from 'lucide-react';
@@ -64,6 +65,7 @@ export function MonitorDetailPage() {
   const [loadingLogs, setLoadingLogs] = useState(true);
   const [error, setError] = useState('');
   const [toggling, setToggling] = useState(false);
+  const [sendingPing, setSendingPing] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -129,6 +131,25 @@ export function MonitorDetailPage() {
     }
   };
 
+  const handleSendPing = async () => {
+    if (!monitor) return;
+    setSendingPing(true);
+    try {
+      const res = await api.post(`/monitors/${monitor._id}/ping`);
+      const result = res.data.data.result;
+      if (result.status === 'success') {
+        toast.success(`Ping succeeded with HTTP ${result.statusCode}.`);
+      } else {
+        toast.error(`Ping failed${result.statusCode ? ` with HTTP ${result.statusCode}` : ''}: ${result.errorMessage || 'No response received.'}`);
+      }
+      await Promise.all([fetchOverview(), fetchLogs()]);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Failed to send ping.'));
+    } finally {
+      setSendingPing(false);
+    }
+  };
+
   const handleDelete = async () => {
     setDeleting(true);
     try {
@@ -187,6 +208,15 @@ export function MonitorDetailPage() {
 
         {monitor && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={sendingPing}
+              onClick={handleSendPing}
+            >
+              {sendingPing ? <span className="spinner spinner-white" style={{ width: 14, height: 14 }} /> : <Send size={14} />}
+              {sendingPing ? 'Sending…' : 'Send Ping'}
+            </button>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -295,10 +325,6 @@ export function MonitorDetailPage() {
           </div>
           <div className="card-body">
             <div className="detail-kv-grid">
-              <div className="kv-item">
-                <div className="kv-label">Base URL</div>
-                <div className="kv-value">{monitor.baseUrl}</div>
-              </div>
               <div className="kv-item">
                 <div className="kv-label">Health Endpoint</div>
                 <div className="kv-value">{monitor.targetUrl}</div>

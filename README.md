@@ -181,11 +181,14 @@ Deploy each component independently:
 3. **Background Worker:** Always-on worker service or VPS (`systemd` / PM2 / Docker) running `npm run worker` inside `backend/`.
    - **Do not** deploy the worker on serverless functions or auto-sleeping free tiers if continuous scheduling is required.
    - Give each worker replica a unique `WORKER_ID`.
-4. **Frontend:** Vercel / Netlify / static host built from `frontend/` (`npm run build`, output `dist/`), with `VITE_API_URL` pointing to your deployed API (`https://api.yourdomain.com/api`).
+4. **Frontend:** Vercel / Netlify / Cloudflare Pages / static host built from `frontend/` (`npm run build`, output `dist/`), with `VITE_API_URL` pointing to your deployed API (`https://api.yourdomain.com/api`). The Cloudflare Pages `_redirects` file includes the SPA fallback so direct links and browser refreshes load the React app.
 
 ---
 
 ## REST API Summary
+
+### Health
+- `GET /health` (the API's single health-check route)
 
 ### Authentication (`/api/auth`)
 - `POST /api/auth/register`
@@ -207,6 +210,7 @@ Deploy each component independently:
 - `POST /api/monitors`
 - `GET /api/monitors/:id`
 - `PUT /api/monitors/:id`
+- `POST /api/monitors/:id/ping` (send and record a ping immediately, without changing its schedule)
 - `DELETE /api/monitors/:id`
 - `PATCH /api/monitors/:id/toggle`
 - `GET /api/monitors/:id/logs` (paginated, filterable by `status` & `range`)
