@@ -222,7 +222,10 @@ export class PingWorker {
   constructor(options = {}) {
     this.workerId = options.workerId || env.workerId;
     this.pollIntervalMs = options.pollIntervalMs || env.workerPollIntervalMs;
-    this.lockDurationMs = options.lockDurationMs || env.workerLockDurationMs;
+    this.lockDurationMs = Math.max(
+      options.lockDurationMs || env.workerLockDurationMs,
+      env.pingTimeoutMs + 15000
+    );
     this.maxConcurrency = options.maxConcurrency || env.maxWorkerConcurrency;
     this.pingFn = options.pingFn || executePing;
     this.pingOptions = options.pingOptions || {};

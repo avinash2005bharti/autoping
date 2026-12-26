@@ -122,12 +122,23 @@ describe('AutoPing Integration Tests (Passwordless Email OTP, Monitors, Worker)'
       assert.equal(regRes.body.data.user.plan, 'free');
     });
 
-    it('exposes a single /health route with real MongoDB connection status', async () => {
+    it('exposes a single /health route with real MongoDB and worker status', async () => {
       const rootHealth = await request(app).get('/health');
       assert.equal(rootHealth.status, 200);
       assert.equal(rootHealth.body.success, true);
       assert.equal(rootHealth.body.data.status, 'ok');
       assert.equal(rootHealth.body.data.database, 'connected');
+      assert.equal(rootHealth.body.data.worker.mode, 'external');
+
+      const appWithWorker = createApp({
+        worker: { running: true, workerId: 'worker-1-api-123', inFlight: new Set() },
+      });
+      const embeddedHealth = await request(appWithWorker).get('/health');
+      assert.equal(embeddedHealth.status, 200);
+      assert.equal(embeddedHealth.body.data.worker.mode, 'embedded');
+      assert.equal(embeddedHealth.body.data.worker.running, true);
+      assert.equal(embeddedHealth.body.data.worker.workerId, 'worker-1-api-123');
+      assert.equal(embeddedHealth.body.data.worker.inFlight, 0);
 
       const apiHealth = await request(app).get('/api/health');
       assert.equal(apiHealth.status, 404);

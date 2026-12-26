@@ -47,6 +47,7 @@ export const env = {
   workerPollIntervalMs: parseIntEnv(process.env.WORKER_POLL_INTERVAL_MS, 2000),
   workerLockDurationMs: parseIntEnv(process.env.WORKER_LOCK_DURATION_MS, 30000),
   maxWorkerConcurrency: parseIntEnv(process.env.MAX_WORKER_CONCURRENCY, 10),
+  runEmbeddedWorker: parseBoolEnv(process.env.RUN_EMBEDDED_WORKER, true),
   maxMonitorRetries: Math.max(0, Math.min(5, Number.parseInt(process.env.MAX_MONITOR_RETRIES ?? '2', 10) || 2)),
   minPingIntervalMinutes: parseIntEnv(process.env.MIN_PING_INTERVAL_MINUTES, 1),
   allowedPingPorts: parsePorts(process.env.ALLOWED_PING_PORTS, [80, 443]),

@@ -6,11 +6,12 @@ import mongoose from 'mongoose';
 import { getAllowedOrigins } from './config/env.js';
 import { apiRateLimiter } from './middleware/rateLimit.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { logger } from './utils/logger.js';
 import authRoutes from './routes/auth.routes.js';
 import monitorRoutes from './routes/monitor.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 
-export function createApp() {
+export function createApp({ worker = null } = {}) {
   const app = express();
   const allowedOrigins = getAllowedOrigins();
 
@@ -44,7 +45,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '50kb' }));
   app.use(cookieParser());
 
-  const healthHandler = (_req, res) => {
+  const healthHandler = (req, res) => {
     const dbStateMap = {
       0: 'disconnected',
       1: 'connected',
@@ -53,6 +54,32 @@ export function createApp() {
     };
     const dbState = dbStateMap[mongoose.connection.readyState] || 'unknown';
     const isHealthy = dbState === 'connected';
+    const workerInfo = worker
+      ? {
+          mode: 'embedded',
+          running: worker.running,
+          workerId: worker.workerId,
+          inFlight: worker.inFlight.size,
+        }
+      : {
+          mode: 'external',
+        };
+
+    if (isHealthy) {
+      logger.info('Health status ok', {
+        method: req.method,
+        path: req.originalUrl,
+        database: dbState,
+        worker: workerInfo.mode,
+      });
+    } else {
+      logger.warn('Health status degraded', {
+        method: req.method,
+        path: req.originalUrl,
+        database: dbState,
+        worker: workerInfo.mode,
+      });
+    }
 
     res.status(isHealthy ? 200 : 503).json({
       success: isHealthy,
@@ -60,6 +87,7 @@ export function createApp() {
       data: {
         status: isHealthy ? 'ok' : 'degraded',
         database: dbState,
+        worker: workerInfo,
         uptimeSeconds: Math.round(process.uptime()),
         timestamp: new Date().toISOString(),
       },
